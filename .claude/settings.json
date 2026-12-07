@@ -1,0 +1,14 @@
+{
+  "hooks": {
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "git -C \"${CLAUDE_PROJECT_DIR:-.}\" remote get-url upstream >/dev/null 2>&1 || git -C \"${CLAUDE_PROJECT_DIR:-.}\" remote add upstream https://github.com/better-lyrics/composer.git"
+          }
+        ]
+      }
+    ]
+  }
+}
