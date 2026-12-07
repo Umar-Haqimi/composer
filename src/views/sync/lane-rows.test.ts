@@ -1,11 +1,20 @@
+import { getLanguageDisplayLine, type LanguageDisplayLine } from "@braccato/insync/language-display";
+import type { LyricLine } from "@braccato/insync/line";
+import { describe, expect, it } from "vitest";
 import { useSettingsStore } from "@/stores/settings";
 import { createLine } from "@/test/factories";
+import { getSplitCharacter } from "@/utils/split-character";
 import { buildLaneRows } from "@/views/sync/lane-rows";
-import { describe, expect, it } from "vitest";
 
 const rowFor = (text: string) => {
   const line = createLine({ id: "l0", text });
-  return buildLaneRows({ lines: [line], displayLines: [line], agents: [], groupTags: new Map(), folded: new Set() })[0];
+  return buildLaneRows({
+    lines: [line],
+    displayLines: [getLanguageDisplayLine(line, "original", getSplitCharacter())],
+    agents: [],
+    groupTags: new Map(),
+    folded: new Set(),
+  })[0];
 };
 
 describe("buildLaneRows word runs", () => {
@@ -15,6 +24,32 @@ describe("buildLaneRows word runs", () => {
       { start: 1, end: 1 },
       { start: 2, end: 3 },
       { start: 4, end: 4 },
+    ]);
+  });
+
+  it("regression: splits background pass words where a syllable does not join the next", () => {
+    const line = createLine({
+      id: "l0",
+      text: "lead",
+      begin: 0,
+      end: 1,
+      backgroundWords: [
+        { text: "come ", begin: 0, end: 0.2 },
+        { text: "put", begin: 0.2, end: 0.4, joinsNext: true },
+        { text: "ting", begin: 0.4, end: 0.6 },
+      ],
+    });
+    const [row] = buildLaneRows({
+      lines: [line],
+      displayLines: [getLanguageDisplayLine(line, "original", getSplitCharacter())],
+      agents: [],
+      groupTags: new Map(),
+      folded: new Set(),
+      backgroundPass: [0],
+    });
+    expect(row.wordRuns).toEqual([
+      { start: 0, end: 0 },
+      { start: 1, end: 2 },
     ]);
   });
 
@@ -43,8 +78,18 @@ describe("buildLaneRows word runs", () => {
 });
 
 describe("buildLaneRows per-line reuse", () => {
+  // Display lines are kept per line and split character, as the Sync view keeps them.
+  const displays = new WeakMap<LyricLine, { splitCharacter: string; display: LanguageDisplayLine }>();
+  const displayOf = (line: LyricLine) => {
+    const splitCharacter = useSettingsStore.getState().splitCharacter;
+    const cached = displays.get(line);
+    if (cached?.splitCharacter === splitCharacter) return cached.display;
+    const display = getLanguageDisplayLine(line, "original", getSplitCharacter());
+    displays.set(line, { splitCharacter, display });
+    return display;
+  };
   const rowsOf = (lines: ReturnType<typeof createLine>[]) =>
-    buildLaneRows({ lines, displayLines: lines, agents: [], groupTags: new Map(), folded: new Set() });
+    buildLaneRows({ lines, displayLines: lines.map(displayOf), agents: [], groupTags: new Map(), folded: new Set() });
 
   it("rebuilds only a replaced line, matches a fresh computation, and follows the split character", () => {
     useSettingsStore.setState({ splitCharacter: "|" });
@@ -63,6 +108,6 @@ describe("buildLaneRows per-line reuse", () => {
     expect(after).toEqual(rowsOf(next.map((line) => ({ ...line }))));
 
     useSettingsStore.setState({ splitCharacter: "/" });
-    expect(rowsOf(next)[0].wordTexts).toEqual(["Walk|ing", "the", "line"]);
+    expect(rowsOf(next)[0].wordTexts).toEqual(["Walk", "ing", "the", "line"]);
   });
 });

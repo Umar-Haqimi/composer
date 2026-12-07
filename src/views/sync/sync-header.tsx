@@ -1,4 +1,5 @@
-import type { LanguageTextVariant } from "@/domain/language/display";
+import type { LanguageTextVariant } from "@braccato/insync/language-display";
+import { IconLanguage, IconLock, IconLockOpen, IconPlayerPlayFilled, IconRefresh } from "@tabler/icons-react";
 import type { SyncTrack } from "@/domain/sync/background-pass";
 import { useSettingsStore } from "@/stores/settings";
 import { getEffectiveKeysArray } from "@/stores/shortcut-bindings";
@@ -7,7 +8,6 @@ import { InlineKeyBadge } from "@/ui/inline-key-badge";
 import { SegmentedControl } from "@/ui/segmented-control";
 import { ShortcutToggleButton } from "@/ui/shortcut-toggle-button";
 import { AutoAlignDropdown } from "@/views/sync/auto-align-dropdown";
-import { IconLanguage, IconLock, IconLockOpen, IconPlayerPlayFilled, IconRefresh } from "@tabler/icons-react";
 
 // -- Interfaces ---------------------------------------------------------------
 

@@ -1,9 +1,10 @@
-import type { LyricLine } from "@/domain/line/model";
-import type { SyncGranularity } from "@/domain/line/sync-progress";
-import { backgroundPassLineIndices, clampBackgroundCursor } from "@/domain/sync/background-pass";
-import type { SyncCursor } from "@/domain/sync/cursor";
-import { useProjectStore } from "@/stores/project";
+import type { LyricLine } from "@braccato/insync/line";
+import type { SyncGranularity } from "@braccato/insync/line-sync-progress";
+import type { SyncCursor } from "@braccato/insync/sync-cursor";
 import { useCallback, useMemo, useState } from "react";
+import { backgroundPassLineIndices, clampBackgroundCursor } from "@/domain/sync/background-pass";
+import { useProjectStore } from "@/stores/project";
+import { useSettingsStore } from "@/stores/settings";
 
 // -- Types --------------------------------------------------------------------
 
@@ -29,8 +30,9 @@ function currentEntry(): object | undefined {
 
 function useBackgroundSyncCursor(lines: readonly LyricLine[], granularity: SyncGranularity) {
   const groups = useProjectStore((s) => s.groups);
+  const splitChar = useSettingsStore((s) => s.splitCharacter);
   const entry = useProjectStore((s) => s.history[s.historyIndex]);
-  const pass = useMemo(() => backgroundPassLineIndices(lines, groups), [lines, groups]);
+  const pass = useMemo(() => backgroundPassLineIndices(lines, groups, splitChar), [lines, groups, splitChar]);
   const [stored, setStored] = useState<StoredBackgroundCursor>({
     cursor: { lineIndex: 0, wordIndex: 0 },
     entry: undefined,
@@ -38,7 +40,10 @@ function useBackgroundSyncCursor(lines: readonly LyricLine[], granularity: SyncG
 
   const remembered = entry === stored.entry || !entry ? undefined : cursorByEntry.get(entry);
   const raw = remembered ?? stored.cursor;
-  const cursor = useMemo(() => clampBackgroundCursor(lines, pass, raw, granularity), [lines, pass, raw, granularity]);
+  const cursor = useMemo(
+    () => clampBackgroundCursor(lines, pass, raw, granularity, splitChar),
+    [lines, pass, raw, granularity, splitChar],
+  );
 
   const moveTo = useCallback((next: SyncCursor) => setStored({ cursor: next, entry: currentEntry() }), []);
 
@@ -49,7 +54,7 @@ function useBackgroundSyncCursor(lines: readonly LyricLine[], granularity: SyncG
     setStored({ cursor: next, entry: afterEntry });
   }, []);
 
-  return { pass, cursor, moveTo, recordCommit };
+  return { pass, cursor, splitChar, moveTo, recordCommit };
 }
 
 // -- Exports ------------------------------------------------------------------

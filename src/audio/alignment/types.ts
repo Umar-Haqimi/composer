@@ -1,4 +1,5 @@
-import type { HanReading } from "@/domain/alignment/language";
+import type { AlignerModel } from "@/domain/alignment/build-tag";
+import type { HanReading, LatinReader } from "@/domain/alignment/language";
 import type { AlignmentWord, PartSplit, WordInterval } from "@/domain/alignment/words";
 
 // -- Types --------------------------------------------------------------------
@@ -9,6 +10,8 @@ interface AlignmentSegment {
   words: AlignmentWord[];
   /** Whether Han characters are read as Mandarin or as Japanese kanji. */
   hanReading: HanReading;
+  /** The reader for Latin-script words, or null for English. */
+  latinReader: LatinReader | null;
   /** The line's romanization when it differs from the line; its syllables are what's sung. */
   transliteration: string | null;
   /** The user's tapped line timing, in song seconds. */
@@ -33,6 +36,11 @@ interface AlignmentSegment {
    * lines, which then aligns the line among its neighbours' words.
    */
   wide?: boolean;
+  /**
+   * Words no tap starts (a line's background vocals), in a window that isn't wide. A model that finds lines then
+   * weighs in the frames it says are theirs, without the begin tap as a hint.
+   */
+  gated?: boolean;
 }
 
 interface SegmentAlignment {
@@ -61,12 +69,13 @@ interface Aligner {
   /**
    * Downloads and loads whatever the aligner needs, including the kanji
    * dictionary when `japanese`. `modelId` picks the checkpoint for aligners
-   * that offer more than one.
+   * that offer more than one. `onUnloadingVocalModel` is told when the load
+   * starts and stops waiting for the vocal model to free GPU memory.
    */
   prepare: (
     onProgress: (loaded: number, total: number) => void,
     signal: AbortSignal,
-    options: { japanese: boolean; modelId: string },
+    options: { japanese: boolean; modelId: string; onUnloadingVocalModel?: (unloading: boolean) => void },
   ) => Promise<void>;
   align: (segment: AlignmentSegment, signal: AbortSignal) => Promise<SegmentAlignment>;
   /**
@@ -80,6 +89,8 @@ interface Aligner {
    * `wide` window from well before the begin tap, with no search and no anchor.
    */
   findsLines: () => boolean;
+  /** The model that is loaded, to record with the lines it times; null when none is or the aligner has no model. */
+  model: () => AlignerModel | null;
   /** Whether a model that fits these options is already in memory, so a run needs no load. */
   isLoaded: (options: { japanese: boolean; modelId: string }) => boolean;
   /** Frees the model. The next run prepares again from the download cache. */

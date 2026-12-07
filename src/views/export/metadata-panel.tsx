@@ -1,6 +1,7 @@
-import { isValidLanguageTag, normalizeLanguageTag } from "@/domain/project/language";
-import { useProjectStore } from "@/stores/project";
+import { isValidLanguageTag, normalizeLanguageTag } from "@braccato/insync/project-language";
+import { useId, useRef } from "react";
 import { useErrorAfterBlur } from "@/hooks/useErrorAfterBlur";
+import { useProjectStore } from "@/stores/project";
 import { isValidIsrc, normalizeIsrc } from "@/utils/isrc";
 import { ExtraFieldList } from "@/views/export/extra-field-list";
 import { MetadataFieldList } from "@/views/export/metadata-field-list";
@@ -11,7 +12,6 @@ import { SuggestedField } from "@/views/export/musicbrainz/suggested-value";
 import { useMusicBrainzPanel } from "@/views/export/musicbrainz/use-musicbrainz-panel";
 import { DETAILS_FIELD_STYLES, DETAILS_LABEL_STYLES } from "@/views/export/song-details-styles";
 import { useNormalizedDraft } from "@/views/export/use-normalized-draft";
-import { useId, useRef } from "react";
 
 // -- Component ----------------------------------------------------------------
 
@@ -141,6 +141,7 @@ const MetadataPanel: React.FC = () => {
           <MetadataFieldList
             label="Artists"
             itemNoun="Artist"
+            creditKind="acts"
             placeholder="Artist name"
             values={metadata.artists}
             onChange={(next) => setMetadata({ artists: next })}
@@ -152,6 +153,7 @@ const MetadataPanel: React.FC = () => {
         <MetadataFieldList
           label="Songwriters"
           itemNoun="Songwriter"
+          creditKind="people"
           placeholder="Songwriter name"
           values={metadata.songwriters ?? []}
           onChange={(next) => setMetadata({ songwriters: next })}

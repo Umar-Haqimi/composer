@@ -1,3 +1,5 @@
+import { DEFAULT_SPLIT_CHARACTER as SPLIT } from "@braccato/insync/split-character-text";
+import { describe, expect, it } from "vitest";
 import {
   advanceBackgroundCursor,
   backgroundPassLineIndices,
@@ -5,7 +7,6 @@ import {
   retreatBackgroundCursor,
 } from "@/domain/sync/background-pass";
 import { createGroup, createLine } from "@/test/factories";
-import { describe, expect, it } from "vitest";
 
 const word = (text: string, begin: number, end: number) => ({ text, begin, end });
 
@@ -31,7 +32,7 @@ describe("backgroundPassLineIndices", () => {
       chorus(1, 12),
     ];
 
-    expect(backgroundPassLineIndices(lines, [group])).toEqual([2, 3]);
+    expect(backgroundPassLineIndices(lines, [group], SPLIT)).toEqual([2, 3]);
   });
 });
 
@@ -54,7 +55,7 @@ describe("background cursor", () => {
     let cursor = { lineIndex: 0, wordIndex: 0 };
     const visited = [cursor];
     for (let step = 0; step < 3; step++) {
-      cursor = advanceBackgroundCursor(lines, pass, cursor, "word");
+      cursor = advanceBackgroundCursor(lines, pass, cursor, "word", SPLIT);
       visited.push(cursor);
     }
     expect(visited).toEqual([
@@ -66,11 +67,11 @@ describe("background cursor", () => {
   });
 
   it("steps back to the last background word of the previous background line", () => {
-    expect(retreatBackgroundCursor(lines, pass, { lineIndex: 2, wordIndex: 0 }, "word")).toEqual({
+    expect(retreatBackgroundCursor(lines, pass, { lineIndex: 2, wordIndex: 0 }, "word", SPLIT)).toEqual({
       lineIndex: 0,
       wordIndex: 1,
     });
-    expect(retreatBackgroundCursor(lines, pass, { lineIndex: 3, wordIndex: 0 }, "line")).toEqual({
+    expect(retreatBackgroundCursor(lines, pass, { lineIndex: 3, wordIndex: 0 }, "line", SPLIT)).toEqual({
       lineIndex: 2,
       wordIndex: 0,
     });
@@ -78,8 +79,8 @@ describe("background cursor", () => {
 
   it("skips forward to the next background line's lead start minus pre-roll, never backwards", () => {
     const next = { lineIndex: 2, wordIndex: 0 };
-    expect(backgroundSkipTarget(lines, next, "word", 1, 1.5)).toBe(2.5);
-    expect(backgroundSkipTarget(lines, next, "word", 3, 1.5)).toBeNull();
-    expect(backgroundSkipTarget(lines, { lineIndex: 0, wordIndex: 1 }, "word", -5, 1.5)).toBeNull();
+    expect(backgroundSkipTarget(lines, next, "word", SPLIT, 1, 1.5)).toBe(2.5);
+    expect(backgroundSkipTarget(lines, next, "word", SPLIT, 3, 1.5)).toBeNull();
+    expect(backgroundSkipTarget(lines, { lineIndex: 0, wordIndex: 1 }, "word", SPLIT, -5, 1.5)).toBeNull();
   });
 });
