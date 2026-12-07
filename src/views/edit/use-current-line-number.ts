@@ -1,6 +1,6 @@
+import type { LyricLine } from "@braccato/insync/line";
+import { playingLineIndex } from "@braccato/insync/line-playing-line";
 import { useEffect, useMemo, useRef, useState } from "react";
-import type { LyricLine } from "@/domain/line/model";
-import { playingLineIndex } from "@/domain/line/playing-line";
 import { useFrameLoop } from "@/hooks/use-frame-loop";
 import { livePlaybackTime } from "@/stores/audio";
 import type { ParsedLine } from "@/views/edit/parse-lyrics";

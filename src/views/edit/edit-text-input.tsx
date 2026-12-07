@@ -1,4 +1,4 @@
-import { type RefObject, useCallback, useEffect, useMemo } from "react";
+import { type ReactNode, type RefObject, useCallback, useEffect, useMemo } from "react";
 import { LYRICS_FORMATS_PROSE } from "@/domain/lyrics-file/supported-formats";
 import { cn } from "@/utils/cn";
 import { PROJECT_FILE_PROSE } from "@/views/lyrics-import-modal/accepted-files";
@@ -11,9 +11,11 @@ interface EditTextInputProps {
   backdropRef: RefObject<HTMLDivElement | null>;
   rawText: string;
   currentLineNumber: number | null;
+  headerAction?: ReactNode;
   onChange: (e: React.ChangeEvent<HTMLTextAreaElement>) => void;
   onFocus: () => void;
   onBlur: () => void;
+  onSelect: (e: React.SyntheticEvent<HTMLTextAreaElement>) => void;
   onCompositionStart: () => void;
   onCompositionEnd: (e: React.CompositionEvent<HTMLTextAreaElement>) => void;
   onPaste: (e: React.ClipboardEvent<HTMLTextAreaElement>) => void;
@@ -37,9 +39,11 @@ const EditTextInput: React.FC<EditTextInputProps> = ({
   backdropRef,
   rawText,
   currentLineNumber,
+  headerAction,
   onChange,
   onFocus,
   onBlur,
+  onSelect,
   onCompositionStart,
   onCompositionEnd,
   onPaste,
@@ -75,12 +79,12 @@ const EditTextInput: React.FC<EditTextInputProps> = ({
 
   return (
     <div className="flex flex-col flex-1 min-w-0">
-      <label
-        htmlFor={textareaId}
-        className="flex items-center self-start h-7 mb-2 text-[13px] font-medium select-none text-(--label)"
-      >
-        Paste or type lyrics
-      </label>
+      <div className="flex items-center justify-between h-7 mb-2">
+        <label htmlFor={textareaId} className="text-[13px] font-medium select-none text-(--label)">
+          Paste or type lyrics
+        </label>
+        {headerAction}
+      </div>
       <div className="relative flex-1 min-h-0 rounded-xl bg-(--well)">
         <div
           ref={backdropRef}
@@ -111,6 +115,7 @@ const EditTextInput: React.FC<EditTextInputProps> = ({
           onChange={onChange}
           onFocus={onFocus}
           onBlur={onBlur}
+          onSelect={onSelect}
           onCompositionStart={onCompositionStart}
           onCompositionEnd={onCompositionEnd}
           onPaste={onPaste}

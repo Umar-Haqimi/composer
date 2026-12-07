@@ -1,23 +1,23 @@
+import { languageName } from "@braccato/insync/project-language";
+import { IconAlertTriangle } from "@tabler/icons-react";
 import {
   type AlignmentModel,
   BUILTIN_ALIGNMENT_MODEL,
   pickAlignmentModel,
 } from "@/audio/alignment/hubertfa/model-manifest";
 import { coverageColumns, coversLanguage } from "@/domain/alignment/language";
-import { languageName } from "@/domain/project/language";
 import { useAlignmentModels } from "@/hooks/useAlignmentModels";
 import { useSongLanguage } from "@/hooks/useSongLanguage";
-import { settingEntry } from "@/stores/settings-catalog";
 import { useSettingsStore } from "@/stores/settings";
+import { settingEntry } from "@/stores/settings-catalog";
 import { CoverageCodes } from "@/ui/language-coverage";
+import { ModelTermsInfo } from "@/ui/model-terms-info";
 import { Select, type SelectOption } from "@/ui/select";
 import { AlignmentModelOption } from "@/ui/settings/alignment-model-option";
-import { ModelTermsInfo } from "@/ui/model-terms-info";
 import { SettingRowLayout } from "@/ui/settings/setting-row-layout";
 import { SettingText } from "@/ui/settings/setting-text";
 import { StatusChip } from "@/ui/status-chip";
 import { formatWholeMegabytes } from "@/utils/format-file-size";
-import { IconAlertTriangle } from "@tabler/icons-react";
 
 // -- Constants -----------------------------------------------------------------
 
@@ -88,15 +88,15 @@ const AlignmentModelSetting: React.FC = () => {
       <span className="flex items-center gap-1">
         {selected?.terms && <ModelTermsInfo terms={selected.terms} />}
         <Select
-        aria-label={settingEntry("alignmentModelId").label}
-        value={value}
-        onChange={(next) => set("alignmentModelId", next)}
-        options={options}
-        renderOption={renderOption}
-        header={song && <SongLanguageHeader song={song} />}
-        triggerAdornment={selectedLanguages && <TriggerCoverage languages={selectedLanguages} song={song} />}
-        className="h-9 max-w-72 pl-3 pr-[5px] rounded-xl border-transparent hover:border-transparent btn-raised [&>svg]:size-3.5"
-      />
+          aria-label={settingEntry("alignmentModelId").label}
+          value={value}
+          onChange={(next) => set("alignmentModelId", next)}
+          options={options}
+          renderOption={renderOption}
+          header={song && <SongLanguageHeader song={song} />}
+          triggerAdornment={selectedLanguages && <TriggerCoverage languages={selectedLanguages} song={song} />}
+          className="h-9 max-w-72 pl-3 pr-[5px] rounded-xl border-transparent hover:border-transparent btn-raised [&>svg]:size-3.5"
+        />
       </span>
     </SettingRowLayout>
   );

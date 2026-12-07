@@ -16,7 +16,11 @@ interface AlignmentModel {
   label: string;
   modelUrl: string;
   dictionaryUrl: string;
+  /** The model's own phones for every language but English (`readers/phone-table.ts`); null for the bundled ones. */
+  phonesUrl: string | null;
   approxBytes: number;
+  /** The model file's SHA-256 in hex, when the manifest pins one: a download that differs is refused. */
+  sha256: string | null;
   /** Base language codes the checkpoint was trained for, such as "en". */
   languages: string[];
   /** Marked in the manifest as the one to use; the picker tags it. */
@@ -28,6 +32,7 @@ interface AlignmentModel {
 // -- Constants ----------------------------------------------------------------
 
 const MIB = 1024 * 1024;
+const SHA256_HEX_LENGTH = 64;
 
 // HubertFA v0.0.7 (Apache-2.0) in fp32, with its two fp32 -> fp16 -> fp32 Cast
 // round-trips removed: WebGPU can only run fp16 casts on GPUs with shader-f16,
@@ -44,8 +49,10 @@ const RECOMMENDED_ALIGNMENT_MODEL = "recommended";
 const DICTIONARY_FILENAME = "hubertfa_v007_cmudict.txt";
 const DICTIONARY_APPROX_BYTES = 3.3 * MIB;
 // A checkpoint that finds lines takes inputs older builds don't send, so those are listed in a second manifest
-// that older builds never read. A deployment with only the first one keeps working.
-const MANIFEST_FILENAMES = ["hubertfa-models-2.json", "hubertfa-models.json"];
+// that older builds never read; one with its own phone table means other sounds on some rows, so builds that can't
+// read the table never see it, in a third. The first manifest that loads is the whole list, and a deployment with
+// only an older one keeps working.
+const MANIFEST_FILENAMES = ["hubertfa-models-3.json", "hubertfa-models-2.json", "hubertfa-models.json"];
 const LOG_PREFIX = "[alignment-models]";
 
 // -- State --------------------------------------------------------------------
@@ -60,7 +67,9 @@ function builtinModel(baseUrl: string): AlignmentModel {
     label: BUILTIN_ALIGNMENT_MODEL.label,
     modelUrl: `${baseUrl}/${BUILTIN_ALIGNMENT_MODEL.filename}`,
     dictionaryUrl: `${baseUrl}/${DICTIONARY_FILENAME}`,
+    phonesUrl: null,
     approxBytes: BUILTIN_ALIGNMENT_MODEL.approxBytes,
+    sha256: null,
     languages: BUILTIN_ALIGNMENT_MODEL.languages,
     recommended: false,
     terms: null,
@@ -102,7 +111,10 @@ function parseLanguages(raw: unknown, fallback: string[]): string[] {
 
 function parseEntry(raw: unknown, manifestUrl: string, fallback: AlignmentModel): AlignmentModel | null {
   if (!raw || typeof raw !== "object") return null;
-  const { id, label, model, dictionary, sizeMb, languages, recommended, terms } = raw as Record<string, unknown>;
+  const { id, label, model, dictionary, phones, sizeMb, sha256, languages, recommended, terms } = raw as Record<
+    string,
+    unknown
+  >;
   if (typeof id !== "string" || !id || typeof model !== "string" || !model) return null;
   if (id === RECOMMENDED_ALIGNMENT_MODEL) {
     console.warn(`${LOG_PREFIX} skipping manifest entry ${id}: that id is reserved for following the recommendation`);
@@ -114,7 +126,9 @@ function parseEntry(raw: unknown, manifestUrl: string, fallback: AlignmentModel)
       label: typeof label === "string" && label ? label : id,
       modelUrl: new URL(model, manifestUrl).href,
       dictionaryUrl: typeof dictionary === "string" ? new URL(dictionary, manifestUrl).href : fallback.dictionaryUrl,
+      phonesUrl: typeof phones === "string" && phones ? new URL(phones, manifestUrl).href : null,
       approxBytes: typeof sizeMb === "number" && sizeMb > 0 ? sizeMb * MIB : fallback.approxBytes,
+      sha256: typeof sha256 === "string" && sha256.length === SHA256_HEX_LENGTH ? sha256.toLowerCase() : null,
       languages: parseLanguages(languages, fallback.languages),
       recommended: recommended === true,
       terms: parseTerms(terms, manifestUrl),

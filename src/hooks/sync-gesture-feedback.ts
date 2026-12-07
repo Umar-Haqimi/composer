@@ -1,6 +1,6 @@
+import { toast } from "sonner";
 import { noteGuideSignal } from "@/lib/guide-signals";
 import { formatTimeMs } from "@/utils/sync-helpers";
-import { toast } from "sonner";
 
 // -- Constants ------------------------------------------------------------------
 
@@ -14,6 +14,10 @@ function toastEarlyTap(clampedTo: number | null): void {
   noteGuideSignal("sync.earlyTap");
 }
 
+function toastEarlyTapRefused(): void {
+  toast("Early tap skipped: no room after the previous word", { id: EARLY_TAP_TOAST_ID });
+}
+
 function triggerPulse(setShowPulse: (show: boolean) => void): void {
   setShowPulse(true);
   setTimeout(() => setShowPulse(false), 100);
@@ -21,4 +25,4 @@ function triggerPulse(setShowPulse: (show: boolean) => void): void {
 
 // -- Exports ------------------------------------------------------------------
 
-export { toastEarlyTap, triggerPulse };
+export { toastEarlyTap, toastEarlyTapRefused, triggerPulse };

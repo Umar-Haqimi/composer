@@ -1,10 +1,9 @@
+import type { LyricLine } from "@braccato/insync/line";
+import { exportedBounds, isExportedLine } from "@braccato/insync/line-export";
 import type { AlignmentCounts } from "@/domain/alignment/build-tag";
 import { type AlignedTimings, timingFingerprint } from "@/domain/alignment/fingerprint";
 import { coversSpan, mergeRanges, type PlayedRange } from "@/domain/alignment/played-ranges";
-import { effectiveBounds } from "@/domain/line/bounds";
-import type { LyricLine } from "@/domain/line/model";
-import { isLineTimed } from "@/domain/line/sync-progress";
-import { isExportedLine } from "@/utils/ttml-line-keys";
+import { getSplitCharacter } from "@/utils/split-character";
 
 // -- Types --------------------------------------------------------------------
 
@@ -20,6 +19,8 @@ interface AlignmentReview {
 interface AlignmentBreakdown {
   counts: AlignmentCounts;
   untouchedIds: Set<string>;
+  /** One letter per exported line, in order: h timed by hand, f auto-aligned then changed, u untouched, p untouched and played. */
+  lineStates: string;
 }
 
 // -- Constants ----------------------------------------------------------------
@@ -44,7 +45,7 @@ function alignmentReview(lines: readonly LyricLine[], alignedTimings: AlignedTim
   let untouchedCount = 0;
   let firstUntouchedLineId: string | null = null;
   for (const line of lines) {
-    if (!isLineTimed(line)) continue;
+    if (!isExportedLine(line, getSplitCharacter())) continue;
     timedCount++;
     if (!isUntouched(line, alignedTimings)) continue;
     untouchedCount++;
@@ -60,19 +61,26 @@ function alignmentBreakdown(
 ): AlignmentBreakdown {
   const counts: AlignmentCounts = { untouched: 0, played: 0, fixed: 0, handSynced: 0 };
   const untouchedIds = new Set<string>();
+  const states: string[] = [];
   const playedRuns = mergeRanges(played);
   for (const line of lines) {
-    if (!isExportedLine(line)) continue;
-    if (alignedTimings[line.id] === undefined) counts.handSynced++;
-    else if (!isUntouched(line, alignedTimings)) counts.fixed++;
-    else {
+    const bounds = exportedBounds(line, getSplitCharacter());
+    if (!bounds) continue;
+    if (alignedTimings[line.id] === undefined) {
+      counts.handSynced++;
+      states.push("h");
+    } else if (!isUntouched(line, alignedTimings)) {
+      counts.fixed++;
+      states.push("f");
+    } else {
       counts.untouched++;
       untouchedIds.add(line.id);
-      const bounds = effectiveBounds(line);
-      if (bounds && coversSpan(playedRuns, bounds.begin, bounds.end)) counts.played++;
+      const wasPlayed = coversSpan(playedRuns, bounds.begin, bounds.end);
+      if (wasPlayed) counts.played++;
+      states.push(wasPlayed ? "p" : "u");
     }
   }
-  return { counts, untouchedIds };
+  return { counts, untouchedIds, lineStates: states.join("") };
 }
 
 // -- Exports ------------------------------------------------------------------

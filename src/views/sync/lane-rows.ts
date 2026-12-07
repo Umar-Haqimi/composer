@@ -1,12 +1,15 @@
-import { getAgentColor } from "@/domain/agent/colors";
-import { agentDisplayName } from "@/domain/agent/display-name";
-import type { Agent } from "@/domain/agent/model";
-import type { LanguageDisplayLine } from "@/domain/language/display";
-import type { LyricLine } from "@/domain/line/model";
+import type { Agent } from "@braccato/insync/agent";
+import { getAgentColor } from "@braccato/insync/agent-colors";
+import { agentDisplayName } from "@braccato/insync/agent-display-name";
+import { getLanguageDisplayLine, type LanguageDisplayLine } from "@braccato/insync/language-display";
+import type { LyricLine } from "@braccato/insync/line";
+import { backgroundText, lineText } from "@braccato/insync/line-text";
+import { mainTrack } from "@braccato/insync/line-track";
+import { splitIntoWords, splitIntoWordsWithMeta } from "@braccato/insync/lyric-words";
+import { computeSyllableGroups } from "@braccato/insync/word-syllable-groups";
+import type { WordTiming } from "@braccato/insync/word-timing";
 import { backgroundSlots } from "@/domain/sync/background-pass";
-import type { WordTiming } from "@/domain/word/timing";
 import { getSplitCharacter } from "@/utils/split-character";
-import { splitIntoWords, splitIntoWordsWithMeta } from "@/utils/sync-helpers";
 import type { LaneGroupTag } from "@/views/sync/shared-sync-tags";
 
 // -- Interfaces ---------------------------------------------------------------
@@ -67,7 +70,7 @@ function laneSinger(agentId: string, agents: readonly Agent[]): LaneSinger {
 
 // Syllables split from one word share a run, so the lane spaces words apart and keeps syllables joined.
 function wordRunsOf(text: string, slotCount: number): WordRun[] {
-  const { trailingSpace } = splitIntoWordsWithMeta(text);
+  const { trailingSpace } = splitIntoWordsWithMeta(text, getSplitCharacter());
   const runs: WordRun[] = [];
   let start = 0;
   for (let index = 0; index < slotCount; index++) {
@@ -79,15 +82,15 @@ function wordRunsOf(text: string, slotCount: number): WordRun[] {
   return runs;
 }
 
-// Background syllables carry their spacing on the word text itself.
+// A background syllable group spans one word, so its syllables share a run.
 function slotRunsOf(slots: readonly WordTiming[]): WordRun[] {
+  const groupEnds = new Map(computeSyllableGroups(slots).map((group) => [group.startIndex, group.endIndex]));
   const runs: WordRun[] = [];
-  let start = 0;
-  slots.forEach((slot, index) => {
-    if (!slot.text.endsWith(" ") && index < slots.length - 1) return;
-    runs.push({ start, end: index });
-    start = index + 1;
-  });
+  for (let start = 0; start < slots.length; ) {
+    const end = groupEnds.get(start) ?? start;
+    runs.push({ start, end });
+    start = end + 1;
+  }
   return runs;
 }
 
@@ -95,8 +98,13 @@ function lineWords(line: LyricLine, display: LanguageDisplayLine): LineWords {
   const splitCharacter = getSplitCharacter();
   const cached = wordsByLine.get(line);
   if (cached?.display === display && cached.splitCharacter === splitCharacter) return cached;
-  const wordTexts = display.wordTexts ?? splitIntoWords(display.text);
-  const words = { display, splitCharacter, wordTexts, wordRuns: wordRunsOf(line.text, wordTexts.length) };
+  const wordTexts = display.wordTexts ?? splitIntoWords(display.text, getSplitCharacter());
+  const words = {
+    display,
+    splitCharacter,
+    wordTexts,
+    wordRuns: wordRunsOf(lineText(line, getSplitCharacter()), wordTexts.length),
+  };
   wordsByLine.set(line, words);
   return words;
 }
@@ -113,10 +121,11 @@ function leadFields(line: LyricLine, display: LanguageDisplayLine): LaneTrackFie
 
 // The background pass taps background words, so they take the lead's place and the lead stays as context.
 function backgroundFields(line: LyricLine, display: LanguageDisplayLine): LaneTrackFields {
-  const slots = backgroundSlots(line);
+  const splitCharacter = getSplitCharacter();
+  const slots = backgroundSlots(line, splitCharacter);
   const shown = display.backgroundWordTexts;
   return {
-    text: display.backgroundText ?? line.backgroundText ?? "",
+    text: display.backgroundText ?? backgroundText(line, splitCharacter) ?? "",
     wordTexts: shown?.length === slots.length ? shown : slots.map((slot) => slot.text.trim()),
     wordRuns: slotRunsOf(slots),
     leadText: display.text,
@@ -142,20 +151,20 @@ function reusedRow(previous: LaneRow | undefined, next: LaneRow): LaneRow {
 }
 
 function buildLaneRows({ lines, displayLines, agents, groupTags, folded, backgroundPass }: LaneRowsInput): LaneRow[] {
-  const showsSingers = new Set(lines.map((line) => line.agentId)).size > 1;
+  const showsSingers = new Set(lines.map((line) => mainTrack(line).agentId)).size > 1;
   const inPass = backgroundPass && new Set(backgroundPass);
   let previousAgentId: string | null = null;
   return lines.map((line, lineIndex) => {
-    const display = displayLines[lineIndex] ?? line;
+    const display = displayLines[lineIndex] ?? getLanguageDisplayLine(line, "original", getSplitCharacter());
     const isFolded = inPass ? !inPass.has(lineIndex) : folded.has(line.id);
-    const singerChanged = !isFolded && line.agentId !== previousAgentId;
-    if (!isFolded) previousAgentId = line.agentId;
+    const singerChanged = !isFolded && mainTrack(line).agentId !== previousAgentId;
+    if (!isFolded) previousAgentId = mainTrack(line).agentId;
     const trackFields = inPass ? backgroundFields(line, display) : leadFields(line, display);
     const row = reusedRow(rowByLine.get(line), {
       line,
       lineIndex,
       ...trackFields,
-      singer: showsSingers && singerChanged ? laneSinger(line.agentId, agents) : undefined,
+      singer: showsSingers && singerChanged ? laneSinger(mainTrack(line).agentId, agents) : undefined,
       groupTag: groupTags.get(line.id),
       folded: isFolded,
     });

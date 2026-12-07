@@ -17,6 +17,7 @@ export default defineConfig({
   define: {
     __APP_VERSION__: JSON.stringify(pkg.version),
     __ORT_VERSION__: JSON.stringify(ortPkg.version),
+    __APP_COMMIT__: JSON.stringify("test"),
   },
   resolve: {
     alias: {
@@ -51,9 +52,14 @@ export default defineConfig({
           name: "unit",
           environment: "jsdom",
           globals: true,
-          include: ["src/**/*.test.{ts,tsx}"],
+          include: ["src/**/*.test.{ts,tsx}", "workers/**/*.test.ts"],
           exclude: ["src/**/*.browser.test.{ts,tsx}"],
           setupFiles: ["./src/test/setup-unit.ts"],
+          // The setup file imports every store, which costs about 5s per test file when each file
+          // reloads its modules. Sharing modules per worker cuts the run by more than half. Files
+          // share state too: the setup file resets it before each test, so a module that keeps its
+          // own state needs a reset there, and a test that replaces a global puts it back.
+          isolate: false,
           testTimeout: 60000,
           hookTimeout: 60000,
         },

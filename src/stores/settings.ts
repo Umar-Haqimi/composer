@@ -1,4 +1,8 @@
-import { RECOMMENDED_ALIGNMENT_MODEL } from "@/audio/alignment/hubertfa/model-manifest";
+import type { BackgroundSeparator } from "@braccato/insync/background-vocal-brackets";
+import { DEFAULT_SPLIT_CHARACTER } from "@braccato/insync/split-character-text";
+import { DEFAULT_MIN_WORD_DURATION } from "@braccato/insync/word-spaces";
+import { create } from "zustand";
+import { persist } from "zustand/middleware";
 import type { MusicBrainzLookup } from "@/domain/musicbrainz/lookup-mode";
 import { DEFAULT_PITCH_LINE_MODE, type PitchLineMode } from "@/domain/pitch/pitch-line-mode";
 import type { LibrarySort } from "@/domain/project/library-order";
@@ -6,21 +10,18 @@ import type { LaunchScreen, LibraryView } from "@/domain/project/library-prefere
 import { SPECTRUM_SETTING_DEFAULTS, type SpectrumSettings } from "@/domain/spectrum/settings";
 import type { KeepYouTubeAudio } from "@/domain/storage/audio-retention";
 import type { StorageLimit } from "@/domain/storage/storage-limit";
+import { ALIGNMENT_SETTING_DEFAULTS, type AlignmentSettings } from "@/stores/settings-alignment";
 import type { CobaltInstance, CobaltInstanceStatus } from "@/stores/settings-cobalt";
-import { RUNS_LOCALLY, mergeLocalBridge } from "@/stores/settings-local-bridge";
-import { SETTINGS_PERSIST_VERSION, migrateSettings } from "@/stores/settings-migration";
+import { mergeLocalBridge, RUNS_LOCALLY } from "@/stores/settings-local-bridge";
+import { migrateSettings, SETTINGS_PERSIST_VERSION } from "@/stores/settings-migration";
 import { SNAP_DEFAULTS, type SnapSettings } from "@/stores/settings-snap";
 import { UNISON_SETTING_DEFAULTS, type UnisonSettings } from "@/stores/settings-unison";
 import { DEFAULT_BRIDGE_URL } from "@/utils/composer-bridge-url";
 import { PREVIEW_SIDEBAR_WIDTH } from "@/utils/preview-sidebar-width";
-import { DEFAULT_MIN_WORD_DURATION } from "@/utils/word-spaces";
-import { create } from "zustand";
-import { persist } from "zustand/middleware";
 
 // -- Types --------------------------------------------------------------------
 
 type GranularityDefault = "word" | "line";
-type LinkedDivergenceAction = "ask" | "apply" | "detach";
 type PreviewRenderer = "braccato" | "am-lyrics";
 type VocalModelVariant = "fp16" | "fp32" | "roformer";
 type BooleanSettingKey = {
@@ -33,7 +34,7 @@ interface ExperimentFlags {
 
 const DEFAULT_COBALT_INSTANCE_ID = "default";
 
-interface SettingsState extends SnapSettings, SpectrumSettings, UnisonSettings {
+interface SettingsState extends AlignmentSettings, SnapSettings, SpectrumSettings, UnisonSettings {
   pitchLine: PitchLineMode;
   defaultPlaybackRate: number;
   rememberPlaybackRate: boolean;
@@ -86,6 +87,7 @@ interface SettingsState extends SnapSettings, SpectrumSettings, UnisonSettings {
   autoExtractBackgroundVocals: boolean;
   mergeStandaloneBackgroundLines: boolean;
   preserveBracketsOnExtraction: boolean;
+  backgroundSeparator: BackgroundSeparator;
 
   confirmReplaceLyrics: boolean;
   confirmSyncReset: boolean;
@@ -96,14 +98,11 @@ interface SettingsState extends SnapSettings, SpectrumSettings, UnisonSettings {
   confirmApplyToAllSyllableSplit: boolean;
   confirmConformToGroup: boolean;
   confirmClearImportedSongDetails: boolean;
-  linkedDivergenceAction: LinkedDivergenceAction;
 
   previewRenderer: PreviewRenderer;
 
   autoSeparateOnImport: boolean;
   vocalModelVariant: VocalModelVariant;
-  alignmentModelId: string;
-  keepAlignmentModelLoaded: boolean;
 
   cobaltInstances: CobaltInstance[];
   selectedCobaltInstanceId: string;
@@ -111,6 +110,7 @@ interface SettingsState extends SnapSettings, SpectrumSettings, UnisonSettings {
 
   experiments: ExperimentFlags;
   composerBridgeUrl: string;
+  mcpAccess: boolean;
 }
 
 interface SettingsActions {
@@ -178,10 +178,11 @@ const DEFAULTS: SettingsState = {
   showGuide: true,
   guideHints: true,
   showSyllableIndicators: true,
-  splitCharacter: "|",
+  splitCharacter: DEFAULT_SPLIT_CHARACTER,
   autoExtractBackgroundVocals: true,
   mergeStandaloneBackgroundLines: true,
   preserveBracketsOnExtraction: true,
+  backgroundSeparator: "comma",
 
   confirmReplaceLyrics: true,
   confirmSyncReset: true,
@@ -192,14 +193,12 @@ const DEFAULTS: SettingsState = {
   confirmApplyToAllSyllableSplit: true,
   confirmConformToGroup: true,
   confirmClearImportedSongDetails: true,
-  linkedDivergenceAction: "ask",
 
   previewRenderer: "braccato",
 
   autoSeparateOnImport: false,
   vocalModelVariant: "fp16",
-  alignmentModelId: RECOMMENDED_ALIGNMENT_MODEL,
-  keepAlignmentModelLoaded: false,
+  ...ALIGNMENT_SETTING_DEFAULTS,
 
   cobaltInstances: [],
   selectedCobaltInstanceId: DEFAULT_COBALT_INSTANCE_ID,
@@ -207,6 +206,7 @@ const DEFAULTS: SettingsState = {
 
   experiments: { youtubeBridge: RUNS_LOCALLY },
   composerBridgeUrl: DEFAULT_BRIDGE_URL,
+  mcpAccess: false,
 };
 
 const BUILTIN_COBALT_INSTANCE: CobaltInstance = {
@@ -236,7 +236,6 @@ const useSettingsStore = create<SettingsState & SettingsActions>()(
           confirmApplyToAllSyllableSplit: state.confirmApplyToAllSyllableSplit,
           confirmConformToGroup: state.confirmConformToGroup,
           confirmClearImportedSongDetails: state.confirmClearImportedSongDetails,
-          linkedDivergenceAction: state.linkedDivergenceAction,
           cobaltInstances: state.cobaltInstances,
           selectedCobaltInstanceId: state.selectedCobaltInstanceId,
           cobaltInstanceStatus: state.cobaltInstanceStatus,
@@ -289,12 +288,12 @@ function isUsingDefaultCobaltInstance(): boolean {
 
 // -- Exports ------------------------------------------------------------------
 
+export type { BooleanSettingKey, CobaltInstanceStatus, SettingsState, VocalModelVariant };
 export {
-  useSettingsStore,
-  DEFAULTS,
   BUILTIN_COBALT_INSTANCE,
   DEFAULT_COBALT_INSTANCE_ID,
+  DEFAULTS,
   getActiveCobaltInstance,
   isUsingDefaultCobaltInstance,
+  useSettingsStore,
 };
-export type { BooleanSettingKey, SettingsState, CobaltInstanceStatus, VocalModelVariant };

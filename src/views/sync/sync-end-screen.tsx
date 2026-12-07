@@ -1,3 +1,6 @@
+import { pluralize } from "@braccato/insync/pluralize";
+import { IconMicrophone2, IconTimeline } from "@tabler/icons-react";
+import { m } from "motion/react";
 import { useProjectStore } from "@/stores/project";
 import { useSettingsStore } from "@/stores/settings";
 import { getEffectiveKeysArray } from "@/stores/shortcut-bindings";
@@ -5,9 +8,6 @@ import { Button } from "@/ui/button";
 import { InlineKeyBadge } from "@/ui/inline-key-badge";
 import { shimmerTransition, shimmerVariants } from "@/utils/animationVariants";
 import { readToken } from "@/utils/theme/read-token";
-import { pluralize } from "@/utils/pluralize";
-import { IconMicrophone2, IconTimeline } from "@tabler/icons-react";
-import { m } from "motion/react";
 
 // -- Interfaces ---------------------------------------------------------------
 

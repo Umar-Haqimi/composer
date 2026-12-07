@@ -1,13 +1,13 @@
-import { manualBackgroundWordEdit } from "@/domain/line/background";
-import type { LineUpdate, LyricLine } from "@/domain/line/model";
-import { shiftWords } from "@/domain/line/shift";
-import type { SyncGranularity } from "@/domain/line/sync-progress";
+import type { LineUpdate, LyricLine } from "@braccato/insync/line";
+import { applyLineUpdates } from "@braccato/insync/line-apply-line-updates";
+import { manualBackgroundWordEdit } from "@braccato/insync/line-lane-word-edits";
+import { shiftWords } from "@braccato/insync/line-shift";
+import type { SyncGranularity } from "@braccato/insync/line-sync-progress";
+import { DEFAULT_BG_WORD_DURATION } from "@braccato/insync/lyric-words";
+import type { SyncCursor } from "@braccato/insync/sync-cursor";
+import { enforceOrderAround } from "@braccato/insync/word-order";
+import type { WordTiming } from "@braccato/insync/word-timing";
 import { advanceBackgroundCursor, backgroundSlots } from "@/domain/sync/background-pass";
-import type { SyncCursor } from "@/domain/sync/cursor";
-import { applyLineUpdates } from "@/domain/line/apply-line-updates";
-import { enforceOrderAround } from "@/domain/word/order";
-import type { WordTiming } from "@/domain/word/timing";
-import { DEFAULT_BG_WORD_DURATION } from "@/utils/sync-helpers";
 
 // -- Types --------------------------------------------------------------------
 
@@ -18,6 +18,7 @@ interface BackgroundGestureContext {
   time: number;
   granularity: SyncGranularity;
   pass: readonly number[];
+  splitChar: string;
 }
 
 interface BackgroundCommit {
@@ -37,8 +38,8 @@ interface SlotClose extends SlotWrite {
 
 // -- Word helpers ---------------------------------------------------------------
 
-function slotWrite(line: LyricLine, words: WordTiming[], clampedTo: number | null): SlotWrite {
-  return { update: { id: line.id, updates: manualBackgroundWordEdit(words) }, clampedTo };
+function slotWrite(line: LyricLine, words: WordTiming[], splitChar: string, clampedTo: number | null): SlotWrite {
+  return { update: { id: line.id, updates: manualBackgroundWordEdit(line, words, splitChar) }, clampedTo };
 }
 
 // Words after the written one still hold their old guess, so they move as a
@@ -69,7 +70,7 @@ function spreadWords(words: readonly WordTiming[], begin: number, end: number): 
 // -- Word mode ------------------------------------------------------------------
 
 function writeWordSlot(line: LyricLine, ctx: BackgroundGestureContext, open: boolean): SlotWrite | null {
-  const slots = backgroundSlots(line);
+  const slots = backgroundSlots(line, ctx.splitChar);
   const index = ctx.cursor.wordIndex;
   const slot = slots[index];
   if (!slot) return null;
@@ -84,37 +85,43 @@ function writeWordSlot(line: LyricLine, ctx: BackgroundGestureContext, open: boo
     const closesAt = open && !isOpen(previous) ? Math.min(previous.end, begin) : begin;
     words[index - 1] = { ...previous, end: Math.max(closesAt, previous.begin) };
   }
-  return slotWrite(line, pushFollowing(words, index), ctx.time < floor ? floor : null);
+  return slotWrite(line, pushFollowing(words, index), ctx.splitChar, ctx.time < floor ? floor : null);
 }
 
 function closeWordSlot(line: LyricLine, ctx: BackgroundGestureContext): SlotClose | null {
-  const slots = backgroundSlots(line);
+  const slots = backgroundSlots(line, ctx.splitChar);
   const index = ctx.cursor.wordIndex;
   const held = slots[index];
   if (!held || !isOpen(held)) return null;
   const closeEnd = Math.max(ctx.time, held.begin);
   const words = [...slots];
   words[index] = { ...held, end: closeEnd };
-  return { ...slotWrite(line, pushFollowing(words, index), ctx.time < held.begin ? held.begin : null), closeEnd };
+  return {
+    ...slotWrite(line, pushFollowing(words, index), ctx.splitChar, ctx.time < held.begin ? held.begin : null),
+    closeEnd,
+  };
 }
 
 // -- Line mode ------------------------------------------------------------------
 
 function writeLineSlot(line: LyricLine, ctx: BackgroundGestureContext, open: boolean): SlotWrite | null {
-  const slots = backgroundSlots(line);
+  const slots = backgroundSlots(line, ctx.splitChar);
   if (slots.length === 0) return null;
   const words = open
     ? slots.map((word) => ({ ...word, begin: ctx.time, end: ctx.time }))
     : shiftWords(slots, ctx.time - slots[0].begin);
-  return slotWrite(line, words, null);
+  return slotWrite(line, words, ctx.splitChar, null);
 }
 
 function closeLineSlot(line: LyricLine, ctx: BackgroundGestureContext): SlotClose | null {
-  const slots = backgroundSlots(line);
+  const slots = backgroundSlots(line, ctx.splitChar);
   const begin = slots[0]?.begin;
   if (begin === undefined || !slots.every((word) => isOpen(word) && word.begin === begin)) return null;
   const closeEnd = Math.max(ctx.time, begin);
-  return { ...slotWrite(line, spreadWords(slots, begin, closeEnd), ctx.time < begin ? begin : null), closeEnd };
+  return {
+    ...slotWrite(line, spreadWords(slots, begin, closeEnd), ctx.splitChar, ctx.time < begin ? begin : null),
+    closeEnd,
+  };
 }
 
 // -- Dispatcher -------------------------------------------------------------------
@@ -136,7 +143,8 @@ function commitBackgroundGesture(
   gesture: BackgroundGesture,
   ctx: BackgroundGestureContext,
 ): BackgroundCommit | null {
-  const advance = (cursor: SyncCursor) => advanceBackgroundCursor(lines, ctx.pass, cursor, ctx.granularity);
+  const advance = (cursor: SyncCursor) =>
+    advanceBackgroundCursor(lines, ctx.pass, cursor, ctx.granularity, ctx.splitChar);
 
   if (gesture === "tap" || gesture === "hold-start") {
     const open = gesture === "hold-start";
@@ -163,5 +171,5 @@ function commitBackgroundGesture(
 
 // -- Exports ------------------------------------------------------------------
 
-export { commitBackgroundGesture };
 export type { BackgroundCommit, BackgroundGesture };
+export { commitBackgroundGesture };
