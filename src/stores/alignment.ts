@@ -11,7 +11,7 @@ import type { AnchorChain } from "@/domain/alignment/anchor";
 import { songLanguage } from "@/domain/alignment/language";
 import { newSyllableGroups, retimeInnerBoundaries } from "@/domain/alignment/syllable-retime";
 import { sanitizeIntervals } from "@/domain/alignment/words";
-import { type AlignedJob, alignedLineCount, alignedUpdates, readingsFor } from "@/stores/alignment-jobs";
+import { type AlignedJob, alignedLineCount, alignedUpdates, appliedJobs, readingsFor } from "@/stores/alignment-jobs";
 import { alignJob, isAbortError } from "@/stores/alignment-line";
 import { type AlignTarget, movesExistingWords, planLines, planLyrics, segmentFor } from "@/stores/alignment-plan";
 import { recordRealignedLines } from "@/stores/alignment-record";
@@ -32,6 +32,7 @@ interface AlignmentError {
 
 interface AlignmentResult {
   aligned: number;
+  alignedLineIds: string[];
   /** Lines edited while alignment ran; their new timing was not applied. */
   skipped: number;
   /** Lines the model couldn't place, split by character count instead. */
@@ -118,7 +119,8 @@ const useAlignmentStore = create<AlignmentState & AlignmentActions>((set, get) =
     const aligner: Aligner = hubertfaAligner;
     const project = useProjectStore.getState();
     const planned = planLines(project.lines, targets, options.realign ?? false);
-    if (planned.length === 0) return { aligned: 0, skipped: 0, fellBack: 0, unknownWords: [], guessedWords: [] };
+    if (planned.length === 0)
+      return { aligned: 0, alignedLineIds: [], skipped: 0, fellBack: 0, unknownWords: [], guessedWords: [] };
     // Claims the run and makes it cancellable before the first await.
     set({ status: "downloading", error: null, progress: { done: 0, total: 0 }, unloadingVocalModel: false });
     controller = new AbortController();
@@ -170,7 +172,7 @@ const useAlignmentStore = create<AlignmentState & AlignmentActions>((set, get) =
         for (const word of result.guessedWords) guessedWords.add(word);
         if (timings) {
           if (result.fellBack) fellBack++;
-          jobs.push({ plan, words: timings });
+          jobs.push({ plan, words: timings, fellBack: result.fellBack });
         }
         set({ progress: { done: index + 1, total: planned.length } });
       }
@@ -180,17 +182,25 @@ const useAlignmentStore = create<AlignmentState & AlignmentActions>((set, get) =
       // Another project can share line ids and text (a duplicate, a re-import); this run's timing isn't its.
       if (latest.projectSession !== project.projectSession) throw new DOMException("Project changed", "AbortError");
       const currentById = new Map(latest.lines.map((l) => [l.id, l]));
-      const applicable = alignedUpdates(jobs, currentById);
+      const applied = appliedJobs(jobs, currentById);
+      const applicable = alignedUpdates(applied, currentById);
+      let alignedLineIds: string[] = [];
       if (applicable.length > 0) {
         latest.commit(applyAlignedTimings(applicable));
         // Shared group copies change in the same write; linked siblings may be replaced with their timing unchanged.
-        recordRealignedLines(currentById, aligner.model());
+        alignedLineIds = recordRealignedLines(
+          currentById,
+          aligner.model(),
+          applied,
+          pcm.samples.length / pcm.sampleRate,
+        );
         // Lines are tapped in Line mode; once they have word timing, refine words.
         latest.setGranularity("word");
       }
       set({ status: "idle", progress: { done: 0, total: 0 } });
       return {
         aligned: applicable.length,
+        alignedLineIds,
         skipped: alignedLineCount(jobs) - applicable.length,
         fellBack,
         unknownWords: [...unknownWords],
@@ -247,7 +257,7 @@ const useAlignmentStore = create<AlignmentState & AlignmentActions>((set, get) =
         const intervals = sanitizeIntervals(result.intervals, window);
         const groups = groupsOf.get(plan.line.id) ?? [];
         if (!result.fellBack) {
-          retimed.push({ plan, words: retimeInnerBoundaries(plan.existing!, groups, intervals) });
+          retimed.push({ plan, words: retimeInnerBoundaries(plan.existing!, groups, intervals), fellBack: false });
         }
         set({ progress: { done: planned.indexOf(plan) + 1, total: planned.length } });
       }
@@ -255,7 +265,7 @@ const useAlignmentStore = create<AlignmentState & AlignmentActions>((set, get) =
       const latest = useProjectStore.getState();
       if (latest.projectSession !== project.projectSession) return;
       const currentById = new Map(latest.lines.map((l) => [l.id, l]));
-      const applicable = alignedUpdates(retimed, currentById, movesExistingWords);
+      const applicable = alignedUpdates(appliedJobs(retimed, currentById, movesExistingWords), currentById);
       // Part of the split, so one undo takes back both; anything done since leaves the split as it was.
       if (latest.isCurrentStep(step) && applicable.length > 0) latest.commit(retimeNewSyllables(applicable), "amend");
     } catch (err) {

@@ -48,7 +48,11 @@ interface SavedProjectFields {
   ttmlEditState?: TtmlEditState;
   alignedTimings?: unknown;
   alignedWith?: unknown;
-  alignmentNoticeDismissed?: boolean;
+  alignedRuns?: unknown;
+  agentTimings?: unknown;
+  agentModels?: unknown;
+  reviewFlags?: unknown;
+  timingReviews?: unknown;
   unisonLyricId?: string;
   playedRanges?: unknown;
 }

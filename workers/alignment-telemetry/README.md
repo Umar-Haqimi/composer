@@ -11,6 +11,25 @@ fingerprints), the submitted timing and the line's review state. With it: the Un
 submission, the Composer version and commit, the aligner stamps, and a SHA-256 of the submitted TTML. Only
 production builds send.
 
+Schema version 3 adds, per line, the run that gave each track its aligned timing (`runs`): the span the aligner was
+given, whether it fell back to an even split, and which of the aligner stamps timed it. A track has no run when it was timed by hand, took
+a linked line's timing, or was aligned before Composer kept runs. It also adds `audio`: the length of the loaded
+audio in seconds and whether it is a file or from YouTube, never the audio or its name. The worker still takes
+version 2 from clients that have not updated. Deploy the worker before a Composer release that raises the version,
+or that release's payloads are rejected.
+
+Version 3 payloads can also carry `agents`, a list of the AI agents that timed lines over MCP. Each agent reports
+its model, version and harness.
+
+Each line's `state` matches its letter in `composer:aligned`. For agent timing, the letters are case-sensitive.
+
+- `a` means the line still has the agent's timing and has no recorded playback covering the line.
+- `A` means someone played through the line and kept the agent's timing.
+- `F` means a person changed the timing after the agent, even if Auto-align never ran on that line.
+
+Older clients used `a` for both playback states and `f` or `h` for subsequent edits. Deploy the worker before
+releasing a client that sends `A` or `F`, since the previous worker rejects unknown states.
+
 It is a separate Wrangler project from Composer's static assets (the root `wrangler.jsonc`), on its own account.
 
 ## Endpoint

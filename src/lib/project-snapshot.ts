@@ -54,7 +54,11 @@ function currentSaveInput(): ProjectSaveInput {
     ttmlEditState: projectState.ttmlEditState,
     alignedTimings: projectState.alignedTimings,
     alignedWith: projectState.alignedWith,
-    alignmentNoticeDismissed: projectState.alignmentNoticeDismissed,
+    alignedRuns: projectState.alignedRuns,
+    agentTimings: projectState.agentTimings,
+    agentModels: projectState.agentModels,
+    reviewFlags: projectState.reviewFlags,
+    timingReviews: projectState.timingReviews,
     unisonLyricId: projectState.unisonLyricId,
     playedRanges: playedRanges(),
   };
